@@ -1,0 +1,392 @@
+/* Palette and type: change the site's look here. */
+:root {
+  --paper: #efe4d2;      /* warm paper ground */
+  --ink: #1f1410;        /* text */
+  --ember: #e2531b;      /* the one accent */
+  --plum: #5b3a8e;       /* torn paper */
+  --hall: #1a0f0b;       /* the exhibition's dark ground */
+  --scan-green: #4ade80; /* the scan line only */
+  --font-display: 'Anton', Impact, sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
+  --font-text: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html, body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
+  letter-spacing: -0.01em;
+  overflow-x: clip; /* clip, not hidden: hidden would break position: sticky */
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+img { display: block; max-width: 100%; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; border-radius: 4px; }
+
+/* Film grain over everything. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.serif { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; }
+.hud { font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.8em 1.4em;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  transition: background 200ms, transform 200ms var(--ease-out);
+}
+.pill:hover { background: var(--ember); transform: translateY(-2px); }
+
+/* ---------- Nav ---------- */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem clamp(1.25rem, 3vw, 2.5rem);
+}
+.nav__logo { font-family: var(--font-display); font-size: 1.25rem; letter-spacing: 0.04em; text-decoration: none; }
+.nav ul { position: absolute; left: 50%; top: 1.35rem; translate: -50% 0; display: flex; gap: clamp(1.25rem, 4.5vw, 4.5rem); list-style: none; margin: 0; padding: 0; }
+.nav ul a { position: relative; font-size: 0.875rem; font-weight: 500; text-decoration: none; opacity: 0.75; }
+.nav ul a:hover, .nav ul a[aria-current] { opacity: 1; }
+.nav ul a[aria-current]::after { content: ''; position: absolute; left: 50%; top: calc(100% + 0.35rem); width: 5px; height: 5px; translate: -50% 0; border-radius: 50%; background: currentColor; }
+
+/* ---------- Home: Entrance ---------- */
+@property --scan { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --tech { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+.home { position: relative; height: 220svh; }
+.home__pin {
+  --px: 0; --py: 0; /* cursor position, -1..1, eased: drives the parallax */
+  position: sticky; top: 0; height: 100svh; overflow: hidden;
+  /* Parchment: soft mottling and a warm vignette under the grain. */
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 45%, transparent 55%, rgb(120 70 30 / 0.1)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='700'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.59  0 0 0 0 0.39  0 0 0 0 0.2  0.6 0 0 0 -0.26'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    var(--paper);
+}
+
+.home__torn { position: absolute; fill: var(--plum); filter: drop-shadow(0 2px 3px rgb(40 20 10 / 0.25)); }
+.home__torn--tr { top: -3svh; right: -1.5vw; width: 9vw; height: 8svh; transform: rotate(-4deg); }
+/* Behind the portrait's left shoulder; drifts a little with the cursor (a far layer). */
+.home__torn--bl { bottom: -4svh; left: 26vw; width: 8vw; height: 26svh; transform: rotate(98deg); transform-origin: 50% 100%; translate: calc(var(--px) * 10px) calc(var(--py) * 6px); }
+/* A torn scrap of lighter paper pinned at the right edge, under the K and A. */
+.home__scrap { position: absolute; right: -2vw; top: 30svh; width: 10vw; height: 24svh; fill: #f7efe2; transform: rotate(87deg); /* torn edge faces the letters */ filter: drop-shadow(0 3px 5px rgb(60 30 10 / 0.22)); }
+
+.home__scribbles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.home__scribbles { z-index: 1; }
+.home__scribbles path { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.75; }
+
+/* The name: 86% of the width, never taller than 52% of the window (fitText caps it). */
+.home__word-wrap { position: absolute; inset: 11svh 0 auto; margin: 0; padding: 0 7vw; font-weight: 400; text-align: center; }
+.home__word {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+}
+.home__l { display: inline-block; will-change: transform; }
+.home__l-in {
+  position: relative;
+  display: inline-block;
+  will-change: transform;
+  /* Vintage poster ink, top layer first: pale flecks, fine grain, vertical drag streaks where the
+     roller dragged, worn lighter patches, all over a warm orange-red that deepens toward the foot. */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 0.9  0 0 0 0 0.78  18 0 0 0 -15.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.08  0 0 0 0 0.02  0.5 0 0 0 -0.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='900'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.035 0.0025' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.59  0 0 0 0 0.12  0 0 0 0 0.03  2.4 0 0 0 -1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 0.5  0 0 0 0 0.25  -1.6 0 0 0 0.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    radial-gradient(circle, rgb(120 30 5 / 0.14) 0 0.9px, transparent 1.2px) 0 0 / 4px 4px, /* faint print screen */
+    linear-gradient(175deg, #f5622a 0%, #e64a17 50%, #cf3a10 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* Tiny gaps where the ink didn't take. */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -20 0 0 0 17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -20 0 0 0 17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E");
+}
+/* Shift the textures per letter so no two letters print alike. */
+.home__l:nth-child(2n) .home__l-in { background-position: 137px 210px, 61px 33px, 211px 377px, 290px 120px, 0 0, 0 0; }
+.home__l:nth-child(3n) .home__l-in { background-position: 73px 41px, 17px 90px, 97px 640px, 180px 410px, 0 0, 0 0; }
+/* Collage: translucent torn paper over the feet of the first A and the K, halftone-printed. */
+.home__strip {
+  position: absolute;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, rgb(150 40 10 / 0.3) 0 1.1px, transparent 1.5px) 0 0 / 6px 6px,
+    linear-gradient(178deg, rgb(250 168 118 / 0.62), rgb(244 138 86 / 0.7));
+  /* Torn top edge, straight cut bottom. */
+  clip-path: polygon(0 18%, 4% 9%, 9% 16%, 15% 4%, 22% 13%, 29% 6%, 35% 15%, 43% 2%, 50% 12%, 58% 5%, 64% 14%, 72% 3%, 79% 11%, 86% 1%, 93% 10%, 100% 4%, 100% 100%, 0 100%);
+}
+.home__strip--a { left: -1.5%; bottom: -3%; width: 31%; height: 17%; rotate: -1.2deg; }
+.home__strip--k { left: 63%; bottom: -1%; width: 17%; height: 10%; rotate: 1.6deg; opacity: 0.85; }
+
+/* Halftone dots, shown only in a soft circle around the cursor. --mx/--my are per letter, --hr fades it. */
+.home__ht {
+  position: absolute;
+  inset: 0;
+  font-style: normal;
+  background: radial-gradient(circle, rgb(80 20 4 / 0.5) 0 1.1px, transparent 1.5px) 0 0 / 5px 5px;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-mask: radial-gradient(circle calc(var(--hr, 0) * 11rem) at var(--mx, -999px) var(--my, -999px), #000 20%, transparent 100%);
+  mask: radial-gradient(circle calc(var(--hr, 0) * 11rem) at var(--mx, -999px) var(--my, -999px), #000 20%, transparent 100%);
+}
+
+.home__portrait {
+  position: absolute;
+  left: 54%;
+  bottom: 0;
+  width: min(62vw, 88svh);
+  aspect-ratio: 1302 / 1208; /* the photo's own shape */
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  cursor: crosshair;
+  /* Parallax: the portrait drifts opposite the cursor, a few px. */
+  translate: calc(var(--px) * -10px) calc(var(--py) * -6px);
+}
+.home__disc, .home__ring-line, .home__glow { position: absolute; aspect-ratio: 1; border-radius: 50%; }
+/* Smaller printed disc behind the right shoulder; the letters show faintly through it. */
+.home__disc {
+  left: 46%;
+  top: 36%;
+  width: 46%;
+  opacity: 0.9;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55  0 0 0 0 0.16  0 0 0 0 0.04  1.2 0 0 0 -0.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E"), radial-gradient(circle at 35% 30%, #ee6a2e, var(--ember) 60%, #c94314);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -14 0 0 0 11.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -14 0 0 0 11.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23f%29'/%3E%3C/svg%3E");
+  translate: calc(var(--px) * 8px) calc(var(--py) * 5px); /* a farther layer than the photo */
+}
+.home__ring-line { left: 40%; top: 30%; width: 56%; border: 1.5px solid rgb(226 83 27 / 0.45); translate: calc(var(--px) * 14px) calc(var(--py) * 9px); }
+/* A soft warm halo behind the head, so the photo sits in the page instead of on it. */
+.home__glow { left: 22%; top: -4%; width: 56%; background: radial-gradient(circle, rgb(236 99 40 / 0.28), transparent 68%); }
+.home__photo { filter: sepia(0.12) saturate(0.92) drop-shadow(0 18px 28px rgb(70 30 10 / 0.18)); } /* warmed slightly to sit in the palette */
+.home__photo, .home__tech img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+
+/* The scan. --scan carries the line from top (0) to bottom (1); --tech fades the technical layer out. */
+.home__tech {
+  position: absolute;
+  inset: 0;
+  opacity: var(--tech);
+  -webkit-mask-image: linear-gradient(#000 calc(var(--scan) * 100%), transparent calc(var(--scan) * 100%));
+  mask-image: linear-gradient(#000 calc(var(--scan) * 100%), transparent calc(var(--scan) * 100%));
+}
+.home__tech img { filter: grayscale(1) sepia(0.3) hue-rotate(70deg) saturate(0.7) contrast(1.1) brightness(1.04); }
+.home__grid, .home__scanfx {
+  position: absolute;
+  inset: 0;
+  /* Only on the person, never the empty corners: masked by the photo's own transparency. */
+  -webkit-mask: var(--photo) 50% 100% / contain no-repeat;
+  mask: var(--photo) 50% 100% / contain no-repeat;
+}
+.home__grid {
+  background:
+    repeating-linear-gradient(0deg, rgb(74 222 128 / 0.28) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(90deg, rgb(74 222 128 / 0.28) 0 1px, transparent 1px 12px);
+}
+/* Tracking brackets around the face (measured on this photo: x 35–63%, y 14–43%). */
+.home__track { position: absolute; left: 35%; top: 14%; width: 28%; height: 29%; }
+.home__track i { position: absolute; width: 14%; aspect-ratio: 1; border: 0 solid var(--scan-green); }
+.home__track i:nth-child(1) { left: 0; top: 0; border-width: 1.5px 0 0 1.5px; }
+.home__track i:nth-child(2) { right: 0; top: 0; border-width: 1.5px 1.5px 0 0; }
+.home__track i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 1.5px 1.5px; }
+.home__track i:nth-child(4) { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
+.home__cross { position: absolute; width: 10px; height: 10px; translate: -50% -50%; }
+.home__cross::before, .home__cross::after { content: ''; position: absolute; background: var(--scan-green); }
+.home__cross::before { left: 50%; top: 0; width: 1px; height: 100%; }
+.home__cross::after { top: 50%; left: 0; height: 1px; width: 100%; }
+.home__scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--scan) * 100%);
+  height: 2px;
+  opacity: 0;
+  background: var(--scan-green);
+  box-shadow: 0 0 14px 2px rgb(74 222 128 / 0.55);
+}
+/* A faint wash trailing the line, so it reads as light, not a rule. */
+.home__scanline::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 6svh; background: linear-gradient(transparent, rgb(74 222 128 / 0.14)); }
+.home__note {
+  position: absolute;
+  left: 66%;
+  top: 16%;
+  margin: 0;
+  white-space: nowrap;
+  padding: 0.4em 0.6em;
+  border-left: 2px solid var(--scan-green);
+  background: rgb(239 228 210 / 0.88);
+  color: var(--ink);
+  font-size: 0.625rem;
+  line-height: 1.6;
+  opacity: 0;
+}
+.home__note-done { display: none; }
+
+.home__portrait.is-scanning { animation: scan 3.4s linear forwards; }
+.home__portrait.is-scanning .home__scanline { animation: scanline 3.4s linear forwards; }
+.home__portrait.is-scanning .home__note { animation: note 3.4s linear forwards; }
+.home__portrait.is-scanning .home__note-run { animation: run 3.4s steps(1) forwards; }
+.home__portrait.is-scanning .home__note-done { animation: done 3.4s steps(1) forwards; }
+@keyframes scan {
+  0%   { --scan: 0; --tech: 1; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  50%  { --scan: 1; --tech: 1; }
+  80%  { --scan: 1; --tech: 1; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  100% { --scan: 1; --tech: 0; }
+}
+@keyframes scanline { 0% { opacity: 0; } 4% { opacity: 1; } 46% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes note { 0% { opacity: 0; } 8%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes run { 0% { display: inline; } 50%, 100% { display: none; } }
+@keyframes done { 0% { display: none; } 50%, 100% { display: inline; } }
+
+/* Magazine-cover details: issue line, spine, signature, sparkles. */
+.home__caption { position: absolute; left: 7vw; top: 7.4svh; margin: 0; font-size: 0.625rem; letter-spacing: 0.22em; display: flex; align-items: center; gap: 0.8em; }
+.home__caption::before { content: ''; width: 2.2em; height: 1px; background: currentColor; }
+.home__spine { position: absolute; left: 1.6vw; top: 62svh; margin: 0; font-size: 0.5625rem; letter-spacing: 0.3em; rotate: -90deg; transform-origin: 0 0; white-space: nowrap; opacity: 0.6; }
+.home__sign {
+  position: absolute;
+  right: 3.5vw;
+  top: 5.5svh;
+  width: clamp(96px, 10vw, 170px);
+  rotate: -3deg;
+  opacity: 0.88;
+  z-index: 1;
+  /* Written in once, left to right, as if signed on arrival. */
+  animation: sign 1.6s var(--ease-out) 1s both;
+}
+@keyframes sign { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.home__spark { position: absolute; width: 14px; fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linejoin: round; opacity: 0.75; }
+.home__spark--1 { left: 4.2vw; top: 17svh; width: 11px; }
+.home__spark--2 { left: 76vw; top: 60svh; stroke: var(--ember); width: 13px; }
+
+/* Everything that sits over the portrait: headline, roles, scan button, scroll cue. */
+.home__copy { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.home__copy a, .home__copy button { pointer-events: auto; }
+/* Anchored to the bottom so it always clears the wordmark, whose foot never passes 63svh. */
+.home__intro { position: absolute; left: 5vw; bottom: 7svh; }
+.home__headline { font-family: var(--font-serif); font-size: clamp(1.75rem, min(3.5vw, 6svh), 4rem); line-height: 1.02; margin: 0 0 1rem; letter-spacing: -0.015em; }
+.home__headline em { color: var(--ember); font-size: 1.22em; line-height: 1.1; }
+.home__sub { margin: 0; font-size: clamp(0.75rem, min(1.02vw, 2svh), 0.9375rem); line-height: 1.55; }
+
+.home__roles { position: absolute; left: 79vw; top: 65svh; list-style: none; margin: 0; padding: 0; }
+.home__roles li { position: relative; width: max-content; font-size: clamp(0.875rem, min(1.35vw, 2.7svh), 1.3rem); padding: 0.3em 0 0.6em; outline-offset: 2px; cursor: default; pointer-events: auto; }
+.home__roles svg { position: absolute; left: -0.1em; bottom: 0.1em; width: calc(100% + 1.4em); height: 0.4em; overflow: visible; }
+/* The note slides in to the left of the word, toward the portrait. */
+.home__role-note {
+  position: absolute;
+  right: calc(100% + 0.9rem);
+  top: 50%;
+  translate: 6px -60%;
+  width: max-content;
+  padding: 0.25em 0.5em;
+  background: rgb(247 239 226 / 0.9);
+  font: 500 0.6875rem/1.3 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms, translate 400ms var(--ease-out);
+}
+.home__roles li:is(:hover, :focus-visible) .home__role-note { opacity: 1; translate: 0 -60%; }
+.home__roles path {
+  fill: none;
+  stroke: var(--ember);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+/* At rest: the underlined roles draw in once. On hover or focus: any role draws its line again. */
+.home__roles li.is-underlined path { animation: draw 900ms var(--ease-out) calc(600ms + var(--i) * 220ms) forwards; }
+.home__roles li:is(:hover, :focus-visible) path { animation: redraw 550ms var(--ease-out) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes redraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.home__hint {
+  position: absolute;
+  left: 64%;
+  top: 74svh;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.3em 0.6em 0.3em 0.3em;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(239 228 210 / 0.75);
+  color: var(--ink);
+  font: 500 0.8125rem var(--font-text);
+  cursor: pointer;
+}
+.home__hint-ring { width: 1.4em; height: 1.4em; border: 1.5px solid currentColor; border-radius: 50%; box-shadow: inset 0 0 0 4px rgb(239 228 210 / 0.75), inset 0 0 0 10px var(--scan-green); }
+.home__hint-tap { display: none; }
+.home__cue { position: absolute; left: 50%; bottom: 3svh; translate: -50% 0; text-decoration: none; padding: 0.3em 0.6em; background: rgb(239 228 210 / 0.75); border-radius: 999px; }
+
+/* The dark ground of the next room, rising from below as Home ends. */
+.home__apron { position: absolute; inset: 0; background: var(--hall); transform: translate3d(0, 100%, 0); }
+
+/* Stand-in for room 02 until it is built. */
+.next-room { min-height: 100svh; background: var(--hall); color: var(--paper); display: grid; place-content: center; text-align: center; }
+.next-room h2 { font-size: clamp(3rem, 8vw, 7rem); margin: 0.2em 0 0; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 760px) {
+  .nav ul { display: none; } /* shortcut: no phone menu yet, add one with the Connect room */
+  .home__word-wrap { top: 10svh; padding: 0 5vw; }
+  .home__word { transform: scaleY(1.1); }
+  .home__portrait { left: 50%; width: 112vw; }
+  .home__intro { left: 5vw; top: 33svh; bottom: auto; }
+  .home__headline { font-size: 2.1rem; margin-bottom: 0.8rem; }
+  .home__roles { display: none; }
+  .home__hint { left: auto; right: 4vw; top: 72svh; }
+  .home__note { left: 6%; top: 2%; font-size: 0.5625rem; }
+  .home__torn--tr { width: 22vw; }
+  .home__torn--bl { left: -2vw; width: 14vw; height: 22svh; }
+  .home__scribbles, .home__scrap { display: none; }
+  .home__spine, .home__spark { display: none; }
+  .home__caption { left: 5vw; top: 7svh; font-size: 0.5625rem; }
+  .home__sign { top: 24svh; right: 5vw; width: 26vw; }
+}
+@media (hover: none) {
+  .home__hint-hover { display: none; }
+  .home__hint-tap { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home__roles li.is-underlined path, .home__roles li:is(:hover, :focus-visible) path { animation: none; stroke-dashoffset: 0; }
+  .home__role-note { transition: none; }
+  .home__hint { display: none; } /* no scan under reduced motion */
+  .home__sign { animation: none; }
+}
