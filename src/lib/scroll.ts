@@ -56,10 +56,11 @@ export function drive(section: HTMLElement, render: (p: number) => void) {
   });
 }
 
-/** In-page links glide through Lenis instead of jumping. */
-export function scrollToTarget(hash: string) {
-  const target = document.querySelector<HTMLElement>(hash);
-  if (!target) return;
+/** In-page links glide through Lenis instead of jumping. Takes a #hash or a page y. */
+export function scrollToTarget(to: string | number) {
+  const target = typeof to === 'number' ? to : document.querySelector<HTMLElement>(to);
+  if (target === null) return;
   if (lenis) lenis.scrollTo(target, { duration: 1.6 });
+  else if (typeof target === 'number') window.scrollTo({ top: target });
   else target.scrollIntoView();
 }

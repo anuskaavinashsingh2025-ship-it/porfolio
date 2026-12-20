@@ -23,6 +23,7 @@ export default function Home() {
   const portrait = useRef<HTMLDivElement>(null);
   const copy = useRef<HTMLDivElement>(null);
   const apron = useRef<HTMLDivElement>(null);
+  const cue = useRef<HTMLAnchorElement>(null);
   const [noPhoto, setNoPhoto] = useState(false);
   const letters = site.name.toUpperCase().split('');
   const photo = { '--photo': `url(${home.portrait.src})` } as React.CSSProperties;
@@ -44,6 +45,7 @@ export default function Home() {
       const c = range(p, ...BEATS.copy);
       copy.current!.style.opacity = String(1 - c);
       copy.current!.style.transform = `translate3d(0, ${-c * 8}vh, 0)`;
+      cue.current!.style.opacity = String(1 - c); // the cue sits outside the copy so it can stay at the bottom on phones
 
       const pt = easeOutCubic(range(p, ...BEATS.portrait));
       portrait.current!.style.transform = `translate3d(-50%, ${pt * 12}vh, 0) scale(${1 + pt * 0.25})`;
@@ -243,17 +245,19 @@ export default function Home() {
             </button>
           )}
 
-          <a
-            className="home__cue hud"
-            href={home.scrollCue.href}
-            onClick={(e) => {
-              e.preventDefault();
-              scrollToTarget(home.scrollCue.href);
-            }}
-          >
-            {home.scrollCue.label} <span aria-hidden="true">↓</span>
-          </a>
         </div>
+
+        <a
+          ref={cue}
+          className="home__cue hud"
+          href={home.scrollCue.href}
+          onClick={(e) => {
+            e.preventDefault();
+            scrollToTarget(home.scrollCue.href);
+          }}
+        >
+          {home.scrollCue.label} <span aria-hidden="true">↓</span>
+        </a>
 
         <div ref={apron} className="home__apron" aria-hidden="true" />
       </div>
