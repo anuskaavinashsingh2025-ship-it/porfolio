@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { journey } from '../content';
+import { extras, journey } from '../content';
+import Popup from '../components/Popup';
+import PacketGame from '../games/PacketGame';
+import Clue from '../components/Clue';
+import { play } from '../lib/sound';
 import { clamp, onFrame, reducedMotion, scrollToTarget } from '../lib/scroll';
 import { Layer, Stamp, sketches } from './journey/landscape';
 
@@ -42,6 +46,7 @@ export default function Journey() {
   const track = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const line = useRef<SVGPathElement>(null);
+  const plane = useRef<SVGGElement>(null);
   const shadow = useRef<SVGPathElement>(null);
   const pieces = useRef<(SVGPathElement | null)[]>([]);
   const dots = useRef<(HTMLSpanElement | null)[]>([]);
@@ -52,6 +57,7 @@ export default function Journey() {
   const dialog = useRef<HTMLDialogElement>(null);
   const geo = useRef({ wide: true, travel: 0, along: [] as number[], len: 0, samples: [] as number[], trackTop: 0 });
   const [open, setOpen] = useState(-1);
+  const [game, setGame] = useState(false);
 
   useEffect(() => {
     const el = section.current!;
@@ -134,7 +140,14 @@ export default function Journey() {
         centre = vh * 0.5 - top;
       }
       el.toggleAttribute('data-in', r.top < vh * 0.7);
-      line.current!.style.strokeDashoffset = still ? '0' : `${g.len - lengthAt(frontier)}`;
+      const drawn = still ? g.len : lengthAt(frontier);
+      line.current!.style.strokeDashoffset = `${g.len - drawn}`;
+      // The paper plane flies along the line in the middle of the view, nose first.
+      const flown = still ? g.len : lengthAt(centre);
+      const nose = line.current!.getPointAtLength(flown);
+      const tail = line.current!.getPointAtLength(Math.max(0, flown - 6));
+      const turn = flown > 0 ? (Math.atan2(nose.y - tail.y, nose.x - tail.x) * 180) / Math.PI : 0;
+      plane.current!.setAttribute('transform', `translate(${nose.x.toFixed(1)} ${nose.y.toFixed(1)}) rotate(${turn.toFixed(1)})`);
       let best = 0;
       g.along.forEach((a, i) => {
         items.current[i]?.toggleAttribute('data-on', still || a <= frontier);
@@ -200,6 +213,7 @@ export default function Journey() {
             {Array.from({ length: N + 1 }, (_, i) => (
               <path key={i} className="journey__piece" ref={(e) => void (pieces.current[i] = e)} />
             ))}
+            <g ref={plane} className="journey__plane"><path d="M26 0-20-15-11 0-20 15z" /><path d="M26 0H-11" /></g>
           </svg>
           <span className="journey__end journey__end--start" ref={(e) => void (ends.current[0] = e)} />
           <span className="journey__end journey__end--finish" ref={(e) => void (ends.current[1] = e)} />
@@ -229,7 +243,7 @@ export default function Journey() {
                     type="button"
                     className="ms__card"
                     aria-haspopup="dialog"
-                    onClick={() => setOpen(i)}
+                    onClick={() => (play('paper'), setOpen(i))}
                     onPointerEnter={() => glow(i, true)}
                     onPointerLeave={() => glow(i, false)}
                     onFocus={() => glow(i, true)}
@@ -277,16 +291,19 @@ export default function Journey() {
               <h3 id="jdetail-title">{m.role}</h3>
               <p className="jdetail__org">{m.org}</p>
               <p className="jdetail__desc">{m.description}</p>
+              {m.icon === 'packets' && <button type="button" className="hall__view jdetail__game" onClick={() => setGame(true)}>{extras.packets.open} <span aria-hidden="true">→</span></button>}
               <div className="jdetail__nav">
                 <button type="button" onClick={() => setOpen((open - 1 + N) % N)} aria-label="Previous milestone">←</button>
                 <button type="button" onClick={() => setOpen((open + 1) % N)} aria-label="Next milestone">→</button>
                 <button type="button" className="jdetail__close" onClick={() => setOpen(-1)}>{journey.close} ×</button>
               </div>
             </div>
+            {'stamp' in m && m.stamp && <Clue room="journey" />}
             {'stamp' in m && m.stamp && <Stamp text={m.stamp} rim="HACKBATTLE · IEEE CS · 2026 ·" id="stamp-detail" />}
           </div>
         )}
       </dialog>
+      <Popup open={game} onClose={() => setGame(false)} title={extras.packets.title} hint={extras.packets.hint}><PacketGame /></Popup>
     </section>
   );
 }

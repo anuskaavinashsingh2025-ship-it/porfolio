@@ -18,8 +18,6 @@ const height = (x: number, z: number) =>
   0.35 * Math.sin(x * 0.17 - z * 0.21 + 2);
 
 const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join(' ')})`;
-const FOG = [150, 52, 62];
-const GROUND = [30, 11, 32];
 
 export function drawHills(canvas: HTMLCanvasElement, section: HTMLElement) {
   const ctx = canvas.getContext('2d')!;
@@ -27,6 +25,8 @@ export function drawHills(canvas: HTMLCanvasElement, section: HTMLElement) {
   let W = 0;
   let H = 0;
   let stroke: CanvasGradient;
+  let fog = [0, 0, 0];
+  let ground = [0, 0, 0];
   let horizonAt = 0.58;
   let ys = new Float32Array(0);
 
@@ -41,11 +41,15 @@ export function drawHills(canvas: HTMLCanvasElement, section: HTMLElement) {
     horizonAt = parseFloat(css.getPropertyValue('--horizon')) || 0.58;
     const sun = parseFloat(css.getPropertyValue('--sun-x')) || 0.55;
     stroke = ctx.createLinearGradient(0, 0, W, 0);
-    stroke.addColorStop(0, 'rgb(150 92 214)');
-    stroke.addColorStop(clamp(sun - 0.28), 'rgb(235 104 92)');
-    stroke.addColorStop(sun, 'rgb(255 150 70)');
-    stroke.addColorStop(clamp(sun + 0.3), 'rgb(232 98 104)');
-    stroke.addColorStop(1, 'rgb(140 86 210)');
+    // The hour's colours, set per sky in the CSS as "r g b".
+    const rgb = (name: string) => css.getPropertyValue(name).trim();
+    fog = rgb('--hill-fog').split(' ').map(Number);
+    ground = rgb('--hill-ground').split(' ').map(Number);
+    stroke.addColorStop(0, `rgb(${rgb('--hill-edge')})`);
+    stroke.addColorStop(clamp(sun - 0.28), `rgb(${rgb('--hill-mid')})`);
+    stroke.addColorStop(sun, `rgb(${rgb('--hill-hot')})`);
+    stroke.addColorStop(clamp(sun + 0.3), `rgb(${rgb('--hill-mid')})`);
+    stroke.addColorStop(1, `rgb(${rgb('--hill-edge')})`);
     draw(0, 1, 0);
   };
 
@@ -79,7 +83,7 @@ export function drawHills(canvas: HTMLCanvasElement, section: HTMLElement) {
       for (let c = 0; c < cols; c++) ctx.lineTo(c * step - step, ys[row + c]);
       for (let c = cols - 1; c >= 0; c--) ctx.lineTo(c * step - step, i === 0 ? H + 2 : Math.max(ys[row + c], ys[row - cols + c]) + 1);
       ctx.closePath();
-      ctx.fillStyle = mix(GROUND, FOG, Math.pow(f, 0.7));
+      ctx.fillStyle = mix(ground, fog, Math.pow(f, 0.7));
       ctx.fill();
       // A faint shimmer runs back through the rows.
       const shimmer = still ? 0 : 0.18 * Math.sin(t * 1.3 - f * 9);

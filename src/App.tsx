@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import Nav from './components/Nav';
+import Terminal from './components/Terminal';
+import Tour from './components/Tour';
 import Home from './rooms/Home';
 import Exhibition from './rooms/Exhibition';
 import Toolkit from './rooms/Toolkit';
@@ -21,6 +23,8 @@ export default function App() {
         <About />
         <Connect />
       </main>
+      <Tour />
+      <Terminal />
     </>
   );
 }

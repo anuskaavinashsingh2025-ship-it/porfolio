@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exhibition, projects, toolkit } from '../content';
+import Clue from '../components/Clue';
+import { play } from '../lib/sound';
 import { Icon } from './toolkit/icons';
 
 // The paper colours the cards cycle through, from the reference: purple, orange, mustard, cream.
@@ -31,11 +33,13 @@ export default function Toolkit() {
   }, []);
 
   const go = (i: number) => {
+    play('paper');
     setActive((i + n) % n);
     setFlipped(-1);
   };
   const pick = (g: number) => {
     if (g === group) return;
+    play('paper');
     setGroup(g);
     setActive(0);
     setFlipped(-1);
@@ -155,12 +159,13 @@ export default function Toolkit() {
                       aria-expanded={front ? open : undefined}
                       onClick={() => {
                         if (swipe.current.moved) return void (swipe.current.moved = false);
-                        if (front) setFlipped(open ? -1 : i);
+                        if (front) (play('paper'), setFlipped(open ? -1 : i));
                         else go(i);
                       }}
                     />
                   </div>
-                  <div className="card__face card__back" aria-hidden={!open}>
+                  <div className="card__face card__back" aria-hidden={!open} onClick={(e) => (e.target as Element).closest('a, button') || setFlipped(-1)}>
+                    {t.name === 'Wireshark' && <Clue room="toolkit" tabIndex={open ? 0 : -1} />}
                     <div className="card__back-head">
                       <Icon name={t.icon} className="card__mini" />
                       <h3>{t.name}</h3>

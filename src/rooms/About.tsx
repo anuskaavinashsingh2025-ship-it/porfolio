@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import Clue from '../components/Clue';
 import { about } from '../content';
 import { clamp, lerp, onFrame, reducedMotion } from '../lib/scroll';
 import { Camera, CampusSketch, Film, Flower, Tree, doodles, torn } from './about/pieces';
@@ -166,6 +167,7 @@ export default function About() {
             ))}
           </blockquote>
           <img className="about__sign" src={about.signature} alt="Anuska’s signature" loading="lazy" />
+          <Clue room="about" />
         </figure>
       </div>
     </section>

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { siGithub } from 'simple-icons';
 import { connect } from '../content';
+import Clue from '../components/Clue';
+import GiftShop from '../components/GiftShop';
+import Guestbook from '../components/Guestbook';
 import { scrollToTarget } from '../lib/scroll';
 import { drawHills } from './connect/hills';
 
@@ -55,16 +58,15 @@ function CopyEmail() {
   );
 }
 
+const hourThere = (now: Date) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: connect.clock.zone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+/** The sky over Vellore at that hour; its colours are in the CSS under .connect[data-sky]. */
+const skyAt = (h: number) => (h < 5 || h >= 20 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'sunset');
+
 /** The time where she is, so visitors know when to expect a reply. */
-function Clock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 10_000);
-    return () => clearInterval(id);
-  }, []);
+function Clock({ now }: { now: Date }) {
   const parts = new Intl.DateTimeFormat('en-IN', { timeZone: connect.clock.zone, hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: connect.clock.zone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+  const hour = hourThere(now);
   const night = hour >= 23 || hour < 7;
   return (
     <div className="connect__clock">
@@ -75,6 +77,7 @@ function Clock() {
         <span className="sr-only">:</span>
         {get('minute')} <small>{get('dayPeriod').toLowerCase()} {connect.clock.label}</small>
       </span>
+      <Clue room="connect" />
       <span className="connect__reply">{night ? connect.clock.asleep : connect.clock.awake}</span>
     </div>
   );
@@ -132,20 +135,24 @@ function Note() {
 export default function Connect() {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [now, setNow] = useState(() => new Date());
+  const sky = skyAt(hourThere(now));
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const sec = root.current!;
     const io = new IntersectionObserver(([e]) => e.isIntersecting && (sec.setAttribute('data-in', ''), io.disconnect()), { threshold: 0.3 });
     io.observe(sec);
-    const stop = drawHills(canvas.current!, sec);
-    return () => {
-      io.disconnect();
-      stop();
-    };
+    return () => io.disconnect();
   }, []);
+  // Redrawn from scratch when the sky changes, to pick up its colours.
+  useEffect(() => drawHills(canvas.current!, root.current!), [sky]);
 
   return (
-    <section id="connect" ref={root} className="connect" aria-labelledby="connect-title">
+    <section id="connect" ref={root} className="connect" data-sky={sky} aria-labelledby="connect-title">
       <div className="connect__sun" aria-hidden="true" />
       {[0, 1, 2].map((k) => (
         <span key={k} className={`connect__star connect__star--${k}`} aria-hidden="true" />
@@ -185,6 +192,8 @@ export default function Connect() {
           </svg>
         </a>
         <Note />
+        <GiftShop />
+        <Guestbook />
         </div>
         <a className="connect__status" href={connect.status.href}>
           <span className="connect__dot" aria-hidden="true" />
@@ -192,7 +201,7 @@ export default function Connect() {
         </a>
       </div>
 
-      <Clock />
+      <Clock now={now} />
 
       <footer className="connect__foot">
         <a href="#home" onClick={(e) => (e.preventDefault(), scrollToTarget('#home'))}>

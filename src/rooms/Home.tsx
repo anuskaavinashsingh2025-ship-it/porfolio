@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { home, site } from '../content';
+import Clue from '../components/Clue';
+import { extras, home, site } from '../content';
+import { startTour } from '../components/Tour';
 import { fitText } from '../lib/fitText';
 import { drive, easeOutCubic, lerp, onFrame, range, reducedMotion, scrollToTarget } from '../lib/scroll';
 
@@ -24,6 +26,7 @@ export default function Home() {
   const copy = useRef<HTMLDivElement>(null);
   const apron = useRef<HTMLDivElement>(null);
   const cue = useRef<HTMLAnchorElement>(null);
+  const hint = useRef<HTMLButtonElement>(null);
   const [noPhoto, setNoPhoto] = useState(false);
   const letters = site.name.toUpperCase().split('');
   const photo = { '--photo': `url(${home.portrait.src})` } as React.CSSProperties;
@@ -31,11 +34,28 @@ export default function Home() {
   // Anton's capitals stand 0.867em tall; cap them at 52% of the window, as in the reference.
   useEffect(() => fitText(word.current!, () => (innerHeight * 0.52) / 0.867), []);
 
+  // On phones the hero can be taller than the screen: let its foot scroll into view before it pins.
+  useEffect(() => {
+    const pin = section.current!.firstElementChild as HTMLElement;
+    const seat = () => { pin.style.top = `${Math.min(0, innerHeight - pin.offsetHeight)}px`; };
+    const ro = new ResizeObserver(seat);
+    ro.observe(pin);
+    addEventListener('resize', seat);
+    return () => {
+      ro.disconnect();
+      removeEventListener('resize', seat);
+    };
+  }, []);
+
   // Scroll choreography.
   useEffect(() => {
     const spans = [...word.current!.querySelectorAll<HTMLSpanElement>('.home__l')];
     const mid = (spans.length - 1) / 2;
-    return drive(section.current!, (p) => {
+    const pin = section.current!.firstElementChild as HTMLElement;
+    return drive(section.current!, (raw) => {
+      // Nothing moves until the pin has seated (only phones shorter than the hero wait at all).
+      const wait = Math.max(0, pin.offsetHeight - innerHeight) / (section.current!.offsetHeight - innerHeight);
+      const p = range(raw, wait, 1);
       const push = easeOutCubic(range(p, ...BEATS.push));
       spans.forEach((s, i) => {
         s.style.transform = `translate3d(${(i - mid) * push * 22}vw, 0, 0) scale(${1 + push * 1.4})`;
@@ -43,8 +63,11 @@ export default function Home() {
       word.current!.style.opacity = String(1 - range(p, 0.45, 0.65));
 
       const c = range(p, ...BEATS.copy);
-      copy.current!.style.opacity = String(1 - c);
-      copy.current!.style.transform = `translate3d(0, ${-c * 8}vh, 0)`;
+      for (const el of [copy.current, hint.current]) {
+        if (!el) continue; // no scan button without a photo
+        el.style.opacity = String(1 - c);
+        el.style.transform = `translate3d(0, ${-c * 8}vh, 0)`;
+      }
       cue.current!.style.opacity = String(1 - c); // the cue sits outside the copy so it can stay at the bottom on phones
 
       const pt = easeOutCubic(range(p, ...BEATS.portrait));
@@ -134,7 +157,11 @@ export default function Home() {
   };
   useEffect(() => {
     const el = portrait.current!;
-    const done = (e: AnimationEvent) => e.animationName === 'scan' && el.classList.remove('is-scanning');
+    const done = (e: AnimationEvent) => {
+      if (e.animationName !== 'scan') return;
+      el.classList.remove('is-scanning');
+      el.classList.add('is-scanned'); // the scan turned something up
+    };
     el.addEventListener('animationend', done);
     const first = setTimeout(scan, 1400);
     return () => {
@@ -200,6 +227,7 @@ export default function Home() {
               <div className="home__scanfx" aria-hidden="true">
                 <div className="home__scanline" />
               </div>
+              <Clue room="home" />
               <p className="home__note hud" aria-hidden="true">
                 {home.scan.lines.map((l) => (
                   <span key={l}>{l} |<br /></span>
@@ -222,6 +250,7 @@ export default function Home() {
             {home.sub.map((s) => (
               <p key={s} className="home__sub">{s}</p>
             ))}
+            <button type="button" className="home__tour" onClick={startTour}><span aria-hidden="true">▶</span> {extras.tour.open}</button>
           </div>
 
           <ul className="home__roles">
@@ -237,15 +266,15 @@ export default function Home() {
             ))}
           </ul>
 
-          {!noPhoto && (
-            <button type="button" className="home__hint" onClick={scan}>
-              <span className="home__hint-ring" aria-hidden="true" />
-              <span className="home__hint-hover">hover to scan</span>
-              <span className="home__hint-tap">tap to scan</span>
-            </button>
-          )}
-
         </div>
+
+        {!noPhoto && (
+          <button ref={hint} type="button" className="home__hint" onClick={scan}>
+            <span className="home__hint-ring" aria-hidden="true" />
+            <span className="home__hint-hover">hover to scan</span>
+            <span className="home__hint-tap">Tap to Scan</span>
+          </button>
+        )}
 
         <a
           ref={cue}

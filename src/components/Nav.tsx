@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { site } from '../content';
 import { scrollToTarget } from '../lib/scroll';
+import { stamp } from '../lib/visit';
+import Ticket, { SoundButton } from './Ticket';
 
-const DARK_ROOMS = ['#projects', '#connect'];
+const DARK_ROOMS = ['#projects', '.beyond', '#connect'];
 
 export default function Nav() {
   const [active, setActive] = useState(site.nav[0].href);
@@ -58,6 +60,12 @@ export default function Nav() {
     };
   }, []);
 
+  // Stop in a room for a moment and it stamps your ticket; gliding past doesn't count.
+  useEffect(() => {
+    const id = setTimeout(() => stamp(active.slice(1)), 1500);
+    return () => clearTimeout(id);
+  }, [active]);
+
   const go = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     setOpen(false);
@@ -68,6 +76,10 @@ export default function Nav() {
       <a className="nav__logo" href="#home" onClick={go}>
         {site.name.toUpperCase()}
       </a>
+      <div className="nav__tools">
+        <SoundButton />
+        <Ticket />
+      </div>
       <nav aria-label="Rooms">
         <button ref={toggle} type="button" className="nav__toggle" aria-expanded={open} aria-controls="nav-rooms" onClick={() => setOpen((o) => !o)}>
           <span className="sr-only">{open ? 'Close menu' : 'Open menu'}</span>

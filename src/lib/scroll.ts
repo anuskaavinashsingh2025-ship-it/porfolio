@@ -57,10 +57,10 @@ export function drive(section: HTMLElement, render: (p: number) => void) {
 }
 
 /** In-page links glide through Lenis instead of jumping. Takes a #hash or a page y. */
-export function scrollToTarget(to: string | number) {
+export function scrollToTarget(to: string | number, duration = 1.6) {
   const target = typeof to === 'number' ? to : document.querySelector<HTMLElement>(to);
   if (target === null) return;
-  if (lenis) lenis.scrollTo(target, { duration: 1.6 });
+  if (lenis) lenis.scrollTo(target, { duration });
   else if (typeof target === 'number') window.scrollTo({ top: target });
   else target.scrollIntoView();
 }

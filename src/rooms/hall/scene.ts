@@ -5,9 +5,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { segment } from './timeline';
 
-export type Exhibit = { n: string; title: string; image: string; hue: string };
+/** `phones`: phone apps stand as two phones; each is its screen's [left, top, right, bottom] in the 1600×1000 picture. */
+export type Exhibit = { n: string; title: string; image: string; hue: string; phones?: number[][] };
 
 // The hall's measurements, in metres.
 const GAP = 11; // between exhibits: far enough that the next frame sits small and deep, clear of the title
@@ -27,6 +29,8 @@ const WALL_H = 3.3; // where the vault springs
 const RISE = 1.4; // vault height above that
 const BAY = 4; // one arch per bay
 const R = HALL_W / 2 + NICHE;
+const PHONE_H = 2.5; // a standing phone's screen
+const BEZEL = 0.06;
 const BEND = 0.006; // how sharply the corridor curves away: sideways metres per metre² ahead
 /** Sideways shift the bend gives a point dz metres from the camera (negative is ahead). */
 const bendX = (dz: number) => BEND * Math.min(dz, 0) ** 2;
@@ -66,6 +70,19 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
+  // The hall's own light, and each project's: hues scaled to full strength so a purple room is as lit as an orange one.
+  const warm = new THREE.Color('#ffa05a');
+  const moods = exhibits.map((ex) => {
+    const c = new THREE.Color(ex.hue);
+    return c.multiplyScalar(1 / Math.max(c.r, c.g, c.b)).lerp(warm, 0.05); // still the same warm building
+  });
+  const mood = new THREE.Color();
+  /** Everything that takes the room's colour: `mix` is how far it leaves its own. */
+  const tinted: { color: THREE.Color; own: THREE.Color; mix: number }[] = [];
+  const tints = (color: THREE.Color, mix: number) => tinted.push({ color, own: color.clone(), mix });
+  tints(near.color, 0.6);
+  tints(ahead.color, 0.6);
+
   const textures: THREE.Texture[] = [];
   const keep = <T extends THREE.Texture>(t: T) => (textures.push(t), t);
   const glow = keep(radialTexture());
@@ -95,6 +112,7 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     emissiveMap: keep(nicheTexture(bays)),
     emissiveIntensity: 0.42,
   });
+  tints(nicheBack.emissive, 1);
   for (const side of [-1, 1]) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(length, WALL_H, bays * 3, 1), nicheBack);
     wall.rotation.y = -side * Math.PI / 2;
@@ -136,6 +154,7 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
 
   // Ledges catch light from the concealed strips; a little emission keeps their undersides from going black.
   const ledge = new THREE.MeshStandardMaterial({ color: '#9a7458', roughness: 0.85, emissive: '#6a3c20', emissiveIntensity: 0.55 });
+  tints(ledge.emissive, 0.35);
   // Cornice along the top of each wall, with a hidden light strip washing the vault.
   for (const side of [-1, 1]) {
     const cornice = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, length, 1, 1, bays * 3), ledge);
@@ -148,6 +167,8 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     const strip2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, length, 1, 1, bays * 3), new THREE.MeshBasicMaterial({ color: '#b98256' }));
     strip2.position.set(side * (HALL_W / 2 - 0.58), WALL_H + 0.57, midZ);
     scene.add(cornice, strip, soffit, strip2);
+    tints(strip.material.color, 0.6);
+    tints(strip2.material.color, 0.6);
   }
 
   // ---- Ceiling: a flattened barrel vault, ribs at every bay, recessed lamps ----
@@ -160,9 +181,10 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
       map: keep(plasterTexture(8, bays)),
       emissive: '#ffffff',
       emissiveMap: keep(vaultTexture()),
-      emissiveIntensity: 0.6,
+      emissiveIntensity: 0.36,
     }),
   );
+  tints(vault.material.emissive, 0.96);
   vault.rotation.x = -Math.PI / 2;
   vault.scale.z = RISE / R;
   vault.position.set(0, WALL_H, midZ);
@@ -187,9 +209,11 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
   many(new THREE.CircleGeometry(0.11, 20), new THREE.MeshBasicMaterial({ color: '#fff1dc', toneMapped: false }), lamps);
   many(new THREE.PlaneGeometry(1.4, 1.4), additive('#ffb46e', 0.35, glow), halos);
   // Warm pools of light on the floor under each downlight.
+  const pools = additive('#ffb878', 0.22, glow);
+  tints(pools.color, 0.8);
   many(
     new THREE.PlaneGeometry(3.2, 3.2),
-    additive('#ffb878', 0.22, glow),
+    pools,
     bayCentres.flatMap((z) => [-lampX, lampX].map((x) => at(x, 0.012, z, 0, -Math.PI / 2))),
   );
 
@@ -245,13 +269,15 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
   // ---- The exhibits ----
   const bronze = new THREE.MeshStandardMaterial({ color: '#8a5c34', metalness: 0.75, roughness: 0.34, envMap: env, envMapIntensity: 0.55 });
   const darkBronze = new THREE.MeshStandardMaterial({ color: '#3d2615', metalness: 0.6, roughness: 0.45, envMap: env, envMapIntensity: 0.4 });
+  const phoneBody = new THREE.MeshStandardMaterial({ color: '#17120f', metalness: 0.7, roughness: 0.3, envMap: env, envMapIntensity: 0.8 });
   const plinthMat = new THREE.MeshStandardMaterial({ color: '#24150d', roughness: 0.5 });
   const loader = new THREE.TextureLoader();
   const stops: { pos: THREE.Vector3; look: THREE.Vector3; side: number; lamp: THREE.Vector3 }[] = [];
-  const screens: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  const screens: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   const groups: THREE.Group[] = [];
   const glows: THREE.MeshBasicMaterial[][] = [];
   const sizes: { ow: number; oh: number }[] = [];
+  const peaks: number[] = []; // each screen's full brightness
 
   /** (Re)build exhibit i's frame around a screen of this aspect ratio, so a screenshot is never stretched. */
   function fit(i: number, aspect: number) {
@@ -261,35 +287,63 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
       g.remove(c);
       (c as THREE.Mesh).geometry.dispose();
     }
-    // Landscape screens share a height; tall phone screens get a little more; very wide ones are capped.
-    let h = aspect < 1 ? 2.7 : H;
-    let w = h * aspect;
-    if (w > 4.1) {
-      w = 4.1;
-      h = w / aspect;
+    const screen = screens[i];
+    screen.geometry.dispose();
+    let ow: number;
+    let oh: number;
+    let centreY: number;
+    const phones = exhibits[i].phones;
+    if (phones) {
+      const widths = phones.map(([x0, y0, x1, y1]) => (PHONE_H * (x1 - x0)) / (y1 - y0));
+      const gap = 0.34;
+      ow = widths[0] + widths[1] + 4 * BEZEL + gap;
+      oh = PHONE_H + 2 * BEZEL;
+      centreY = BASE_H + oh / 2;
+      screen.position.z = 0;
+      // Both screens are one mesh, cut from the same picture, so picking and dimming work as for a frame.
+      screen.geometry = mergeGeometries(phones.map(([x0, y0, x1, y1], k) => {
+        const w = widths[k];
+        const s = k ? 1 : -1;
+        const place = at(s * (w / 2 + BEZEL + gap / 2), 0, k ? 0 : 0.22, -s * 0.16); // turned a little toward each other
+        const body = new THREE.ExtrudeGeometry(roundedRect(w + 2 * BEZEL, oh, 0.17 + BEZEL), {
+          depth: 0.1, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2, curveSegments: 10,
+        });
+        g.add(new THREE.Mesh(body.applyMatrix4(place), phoneBody));
+        const glass = new THREE.ShapeGeometry(roundedRect(w, PHONE_H, 0.17), 10);
+        const uv = glass.attributes.uv; // starts as the shape's own x, y
+        for (let j = 0; j < uv.count; j++) {
+          uv.setXY(j, (x0 + (uv.getX(j) / w + 0.5) * (x1 - x0)) / 1600, 1 - (y0 + (0.5 - uv.getY(j) / PHONE_H) * (y1 - y0)) / 1000);
+        }
+        return glass.translate(0, 0, 0.12).applyMatrix4(place);
+      }));
+    } else {
+      // Landscape screens share a height; tall phone screens get a little more; very wide ones are capped.
+      let h = aspect < 1 ? 2.7 : H;
+      let w = h * aspect;
+      if (w > 4.1) {
+        w = 4.1;
+        h = w / aspect;
+      }
+      ow = w + 2 * BORDER;
+      oh = h + 2 * BORDER;
+      centreY = BASE_H + BORDER + h / 2;
+      // A deep frame: a dark body, a raised bronze moulding, the screen set back inside it.
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(ow, oh, DEPTH), darkBronze));
+      for (const s of [-1, 1]) {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(ow, BORDER, 0.08), bronze);
+        top.position.set(0, s * (h / 2 + BORDER / 2), DEPTH / 2 + 0.04);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(BORDER, h, 0.08), bronze);
+        edge.position.set(s * (w / 2 + BORDER / 2), 0, DEPTH / 2 + 0.04);
+        g.add(top, edge);
+      }
+      screen.geometry = new THREE.PlaneGeometry(w, h);
     }
-    const ow = w + 2 * BORDER;
-    const oh = h + 2 * BORDER;
     sizes[i] = { ow, oh };
-    const centreY = BASE_H + BORDER + h / 2;
     g.position.y = centreY;
-
-    // A deep frame: a dark body, a raised bronze moulding, the screen set back inside it.
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(ow, oh, DEPTH), darkBronze));
-    for (const s of [-1, 1]) {
-      const top = new THREE.Mesh(new THREE.BoxGeometry(ow, BORDER, 0.08), bronze);
-      top.position.set(0, s * (h / 2 + BORDER / 2), DEPTH / 2 + 0.04);
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(BORDER, h, 0.08), bronze);
-      edge.position.set(s * (w / 2 + BORDER / 2), 0, DEPTH / 2 + 0.04);
-      g.add(top, edge);
-    }
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(Math.max(ow * 0.72, 1.1), BASE_H, DEPTH + 0.5), plinthMat);
     plinth.position.y = BASE_H / 2 - centreY;
     g.add(plinth);
 
-    const screen = screens[i];
-    screen.geometry.dispose();
-    screen.geometry = new THREE.PlaneGeometry(w, h);
     const [halo, pool] = g.children.filter((c) => c.userData.glow);
     halo.scale.set(ow + 2.4, oh + 2, 1);
     pool.scale.set(ow + 1.4, 3, 1);
@@ -309,7 +363,7 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     g.rotation.y = phi;
 
     // Unlit and untone-mapped: it glows like a display instead of reflecting the room.
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    const screen: (typeof screens)[number] = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ toneMapped: false }));
     screen.position.z = DEPTH / 2 + 0.002;
     screen.userData = { index: i, keep: true };
     // A faint glow of the screen's colour, behind the frame and on the floor in front. Kept low: no bloom.
@@ -334,7 +388,8 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
       map.anisotropy = 4;
       screen.material.map = keep(map);
       screen.material.needsUpdate = true;
-      const img = map.image as { width: number; height: number };
+      const img = map.image as HTMLImageElement | HTMLCanvasElement;
+      peaks[i] = 1 - 0.3 * brightness(img); // white pages would glare in a dark hall
       fit(i, img.width / img.height);
     };
     if (ex.image) {
@@ -355,9 +410,39 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     s.target.position.copy(groups[i].position);
   };
 
+  // ---- Lights off: the room goes dark, the screens keep glowing, and a torch follows the pointer ----
+  let dark = 0;
+  let darkTo = 0;
+  const torchAt = new THREE.Vector2(0, 0.1);
+  const torch = new THREE.SpotLight('#ffe9c8', 220, 40, 0.2, 0.75, 1.1);
+  torch.visible = false; // a light costs on every pixel, so it only exists while the hall is dark
+  scene.add(torch, torch.target);
+  const lamplight: { light: THREE.Light; own: number }[] = [];
+  const glowing: { color: THREE.Color; own: THREE.Color }[] = [];
+  scene.traverse((o) => {
+    if (o instanceof THREE.Light && o !== torch) lamplight.push({ light: o, own: o.intensity });
+    const m = (o as THREE.Mesh).material;
+    if (m instanceof THREE.MeshBasicMaterial && !screens.includes(o as (typeof screens)[number]) && !tinted.some((x) => x.color === m.color)) {
+      if (!glows.flat().includes(m) && !glowing.some((x) => x.color === m.color)) glowing.push({ color: m.color, own: m.color.clone() });
+    }
+  });
+  const shiny = [bronze, darkBronze, phoneBody].map((m) => ({ m, own: m.envMapIntensity }));
+  function dim() {
+    const k = 1 - 0.965 * dark;
+    for (const l of lamplight) l.light.intensity = l.own * k;
+    for (const g of glowing) g.color.copy(g.own).multiplyScalar(k);
+    for (const x of tinted) x.color.multiplyScalar(k); // place() has just set these afresh
+    for (const s of shiny) s.m.envMapIntensity = s.own * k;
+    torch.visible = dark > 0.01;
+    torch.intensity = 220 * dark;
+    raycaster.setFromCamera(torchAt, camera);
+    torch.position.copy(camera.position);
+    torch.target.position.copy(camera.position).addScaledVector(raycaster.ray.direction, 8);
+  }
+
   // ---- Camera path ----
   const entrance = { pos: new THREE.Vector3(0, EYE_Y, START_Z), look: new THREE.Vector3(0, EYE_Y + 0.15, FIRST_Z - 6) };
-  const exit = { pos: new THREE.Vector3(0, EYE_Y, END_Z + 7), look: new THREE.Vector3(0, 1.8, END_Z) };
+  const exit = { pos: new THREE.Vector3(0, EYE_Y, END_Z + 1.1), look: new THREE.Vector3(0, 1.8, END_Z) };
 
   /**
    * Where to stand for each frame: a little off square so you see the frame's depth and the hall
@@ -370,16 +455,18 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const th = tv * aspect;
     const oblique = wide ? 0.38 : 0.22;
-    const widthShare = wide ? 0.31 : 0.84;
-    const heightShare = wide ? 0.58 : 0.4;
-    const ndcX = wide ? -0.07 : 0; // where the frame's centre lands, -1..1
-    const ndcY = wide ? 0.08 : 0.3;
     const up = new THREE.Vector3(0, 1, 0);
     stops.forEach((s, i) => {
       const c = groups[i].position;
+      const ndcY = !wide ? 0.36 : exhibits[i].phones ? 0.15 : 0.08;
       const psi = -s.side * (TURN - oblique);
       const dir = new THREE.Vector3(Math.sin(psi), 0, Math.cos(psi));
       const { ow, oh } = sizes[i];
+      // The first stop leaves room for the hall's title; once it has gone, the project takes the space.
+      const widthShare = !wide ? 0.84 : i ? 0.44 : 0.33;
+      const tall = !!exhibits[i].phones; // standing phones stay clear of the number on the floor
+      const heightShare = !wide ? 0.38 : tall ? 0.58 : i ? 0.68 : 0.58;
+      const ndcX = !wide ? 0 : tall ? -0.2 : i ? -0.26 : -0.07; // where the frame's centre lands, -1..1
       const d = Math.max((ow * Math.cos(oblique)) / (widthShare * 2 * th), oh / (heightShare * 2 * tv)) + DEPTH;
       s.pos.copy(c).addScaledVector(dir, d).setY(EYE_Y);
       const f = c.clone().sub(s.pos);
@@ -390,6 +477,7 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
       s.look.copy(c).addScaledVector(right, -ndcX * dist * th).addScaledVector(camUp, -ndcY * dist * tv);
     });
   }
+  const moodAt = (k: number) => moods[k - 1] ?? warm;
   const stop = (k: number) => (k === 0 ? entrance : k === n + 1 ? exit : stops[k - 1]);
 
   function place() {
@@ -414,7 +502,8 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     // The featured frame at full brightness, the ones behind it dimmed so they never compete.
     screens.forEach((sc, i) => {
       const w = Math.min(1, (i === seg.from - 1 ? 1 - t : 0) + (i === seg.to - 1 ? t : 0));
-      sc.material.color.setScalar(0.42 + 0.58 * w);
+      const v = (0.42 + 0.58 * w) * (peaks[i] ?? 1);
+      sc.material.color.setRGB(v, v * 0.96, v * 0.89); // lamplight, not office white
       glows[i][0].opacity = 0.14 * (0.3 + 0.7 * w);
       glows[i][1].opacity = 0.12 * (0.3 + 0.7 * w);
     });
@@ -428,6 +517,9 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
     camera.lookAt(tmpLook);
     camera.rotateY(-look.x * 0.05);
     camera.rotateX(-look.y * 0.03);
+    // The room's light turns from one project's colour to the next as you walk.
+    mood.copy(moodAt(seg.from)).lerp(moodAt(seg.to), t);
+    for (const x of tinted) x.color.copy(x.own).lerp(mood, x.mix);
     aim(spots[0], Math.min(Math.max(seg.from - 1, 0), n - 1));
     aim(spots[1], Math.min(Math.max(seg.to - 1, 0), n - 1));
     near.position.set(0, WALL_H, tmpPos.z - 2.5);
@@ -482,6 +574,16 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
       const hit = raycaster.intersectObjects(screens)[0];
       return hit ? (hit.object.userData.index as number) : -1;
     },
+    /** Where the torch points, -1..1 across the canvas. Only seen with the lights off. */
+    torch(x: number, y: number) {
+      torchAt.set(x, -y);
+      if (darkTo) dirty = true;
+    },
+    lights(on: boolean) {
+      darkTo = on ? 0 : 1;
+      if (opts.still) dark = darkTo;
+      dirty = true;
+    },
     hover(i: number) {
       if (i === hovered) return;
       if (hovered >= 0) groups[hovered].scale.setScalar(1);
@@ -497,9 +599,15 @@ export function createHall(canvas: HTMLCanvasElement, exhibits: Exhibit[], opts:
         look.y += (look.ty - look.y) * 0.06;
         dirty = true;
       }
+      if (dark !== darkTo) {
+        dark = Math.abs(darkTo - dark) < 0.01 ? darkTo : dark + (darkTo - dark) * 0.09;
+        dirty = true;
+      }
       if (!dirty) return;
       dirty = false;
       place();
+      camera.updateMatrixWorld(); // the torch is aimed through it
+      dim();
       renderer.render(scene, camera);
     },
     dispose() {
@@ -560,6 +668,35 @@ function placeholderTexture(ex: Exhibit) {
   g.fillText('PREVIEW COMING SOON', 90, 720);
   const tex = new THREE.CanvasTexture(c);
   return tex;
+}
+
+/** A picture's average brightness, 0–1. */
+function brightness(img: HTMLImageElement | HTMLCanvasElement) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d')!;
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+  return sum / (256 * 3 * 255);
+}
+
+/** A rounded rectangle centred on 0,0. */
+function roundedRect(w: number, h: number, r: number) {
+  const x = w / 2;
+  const y = h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-x + r, -y);
+  s.lineTo(x - r, -y);
+  s.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x, y - r);
+  s.absarc(x - r, y - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-x + r, y);
+  s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-x, -y + r);
+  s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -645,34 +782,34 @@ function marbleTexture(rx: number, ry: number) {
   }, rx, ry);
 }
 
-/** The glow inside one niche (one tile = one bay): uplight from the floor and a lamp at the crown. */
+/** The glow inside one niche (one tile = one bay): uplight from the floor and a lamp at the crown. White: the material tints it. */
 function nicheTexture(bays: number) {
   return canvasTexture(256, 512, (g) => {
     g.fillStyle = '#000';
     g.fillRect(0, 0, 256, 512);
     const up = g.createLinearGradient(0, 512, 0, 0);
-    up.addColorStop(0, 'rgba(255,150,70,0.85)');
-    up.addColorStop(0.45, 'rgba(200,95,40,0.4)');
-    up.addColorStop(1, 'rgba(90,40,15,0.15)');
+    up.addColorStop(0, 'rgba(255,255,255,0.85)');
+    up.addColorStop(0.45, 'rgba(255,255,255,0.3)');
+    up.addColorStop(1, 'rgba(255,255,255,0.06)');
     g.fillStyle = up;
     g.fillRect(38, 0, 180, 512);
     const crown = g.createRadialGradient(128, 130, 4, 128, 130, 150);
-    crown.addColorStop(0, 'rgba(255,205,150,0.9)');
-    crown.addColorStop(1, 'rgba(255,140,60,0)');
+    crown.addColorStop(0, 'rgba(255,255,255,0.9)');
+    crown.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = crown;
     g.fillRect(0, 0, 256, 512);
   }, bays, 1);
 }
 
-/** The cove lights' wash up the vault: bright at both springlines, dim at the crown. */
+/** The cove lights' wash up the vault: bright at both springlines, dim at the crown. White: the material tints it. */
 function vaultTexture() {
   return canvasTexture(512, 8, (g) => {
     const x = g.createLinearGradient(0, 0, 512, 0);
-    x.addColorStop(0, 'rgba(255,170,95,1)');
-    x.addColorStop(0.18, 'rgba(150,75,32,0.55)');
-    x.addColorStop(0.5, 'rgba(70,32,14,0.35)');
-    x.addColorStop(0.82, 'rgba(150,75,32,0.55)');
-    x.addColorStop(1, 'rgba(255,170,95,1)');
+    x.addColorStop(0, 'rgba(255,255,255,1)');
+    x.addColorStop(0.18, 'rgba(255,255,255,0.34)');
+    x.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+    x.addColorStop(0.82, 'rgba(255,255,255,0.34)');
+    x.addColorStop(1, 'rgba(255,255,255,1)');
     g.fillStyle = x;
     g.fillRect(0, 0, 512, 8);
   });
